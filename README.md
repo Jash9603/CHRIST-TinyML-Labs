@@ -47,7 +47,7 @@ Download the `entrance-monitor-debug` artifact from the GitHub Actions run, extr
 
 To build or edit the Android app from source:
 
-1. Open the project’s `android/` folder in a current Android Studio release. Use JDK 17 or Android Studio’s bundled JDK and let Gradle sync. Install Android SDK Platform 35 and Android SDK Build-Tools 36.0.0 if prompted.
+1. Open the project’s `android/` folder in a current Android Studio release. Use JDK 21 or a compatible JDK 21 bundled with Android Studio and let Gradle sync. Install Android SDK Platform 35 and Android SDK Build-Tools 36.0.0 if prompted.
 2. On the phone, enable Developer options and USB debugging, connect it by USB, and accept the debugging prompt.
 3. Choose the phone in Android Studio and press **Run**. Open **Entrance Monitor**, tap **Start listening**, and grant microphone permission.
 4. Set the phone near the entrance. Walk, knock on the door, then try a clap or table tap. Try airplane mode to check the offline path.

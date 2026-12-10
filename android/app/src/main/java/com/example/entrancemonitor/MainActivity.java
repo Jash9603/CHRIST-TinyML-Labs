@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
         ArrayAdapter<String> models = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, MODEL_NAMES);
         models.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         selector.setAdapter(models);
+        selector.setSelection(1);
         add(panel, selector, 4);
 
         toggle = new Button(this);

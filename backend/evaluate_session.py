@@ -39,15 +39,17 @@ def count_matches(expected, detected):
 
 
 def android_events(classifier, samples):
-    """Apply the Android label-transition and cooldown rules on the sample clock."""
+    """Apply Android's consecutive-window and cooldown rules on the sample clock."""
     events = []
     previous = 0
+    consecutive = 0
     last_alert = {}
     for start, scores in classifier.score_windows(samples, live=True):
         index = pick_label(scores, classifier.thresholds)
-        changed = previous != index
+        consecutive = 1 if index != previous else consecutive + 1
         previous = index
-        if index == 0 or not changed or start - last_alert.get(index, -WINDOW_SAMPLES) < WINDOW_SAMPLES:
+        required = 2 if LABELS[index] == "footsteps" else 1
+        if index == 0 or consecutive != required or start - last_alert.get(index, -WINDOW_SAMPLES) < WINDOW_SAMPLES:
             continue
         last_alert[index] = start
         events.append(Event(LABELS[index], start / SAMPLE_RATE,
@@ -77,7 +79,7 @@ def main():
     parser.add_argument("annotations", type=Path)
     parser.add_argument("--model", choices=(*MODELS, "both"), default="ptq")
     parser.add_argument("--android-alerts", action="store_true",
-                        help="Use Android's full windows, label transitions and cooldown")
+                        help="Use Android's full windows, event confirmation and cooldown")
     args = parser.parse_args()
     samples = read_audio(args.audio, max_seconds=MAX_SECONDS)
     duration = len(samples) / SAMPLE_RATE

@@ -4,15 +4,15 @@
     "door_knock",
     "footsteps"
   ],
+  "confidence_thresholds": {
+    "door_knock": 0.85,
+    "footsteps": 0.75
+  },
   "sample_rate": 16000,
   "input_shape": [
     99,
     32,
     1
   ],
-  "window_samples": 32000,
-  "confidence_thresholds": {
-    "door_knock": 0.5,
-    "footsteps": 0.65
-  }
+  "window_samples": 32000
 }

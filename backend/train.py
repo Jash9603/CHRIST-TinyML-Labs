@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from backend.audio import MEL_BANK, log_mel, read_audio, strongest_window
+from backend.augmentation import augment
 from backend.baseline import envelope, rules, tune
 from backend.classifier import LiteModel, pick_label
 from backend.config import ANDROID_ASSETS, ARTIFACTS, DATA, INPUT_SHAPE, LABELS, SAMPLE_RATE, WINDOW_SAMPLES
@@ -66,37 +67,6 @@ def get_windows(recordings):
     return np.asarray(windows, dtype=np.float32), np.asarray([row.label for row in recordings])
 
 
-def augment(windows, labels):
-    rng = np.random.default_rng(SEED)
-    background = windows[labels == 0]
-    augmented = []
-    for window, label in zip(windows, labels):
-        augmented.append(window)
-        # Move the event within the live window while keeping its loudest region audible.
-        margin = SAMPLE_RATE // 10
-        max_shift = SAMPLE_RATE // 2
-        if label != 0:
-            energy = np.square(window).reshape(-1, margin).mean(axis=1)
-            peak = int(np.argmax(energy)) * margin
-            low = max(-max_shift, -peak)
-            high = min(max_shift, WINDOW_SAMPLES - margin - peak)
-        else:
-            low, high = -max_shift, max_shift
-        for _ in range(2):
-            shift = rng.integers(low, high + 1)
-            shifted = np.roll(window, shift)
-            if shift > 0:
-                shifted[:shift] = 0
-            elif shift < 0:
-                shifted[shift:] = 0
-            mixed = shifted * rng.uniform(0.40, 1.15)
-            if label != 0:
-                mixed += background[rng.integers(len(background))] * rng.uniform(0.025, 0.2)
-            mixed += rng.normal(0, rng.uniform(0.0003, 0.003), WINDOW_SAMPLES)
-            augmented.append(np.clip(mixed, -1, 1))
-    return np.asarray(augmented, dtype=np.float32), np.repeat(labels, 3)
-
-
 def metrics(labels, predictions):
     matrix = np.zeros((len(LABELS), len(LABELS)), dtype=np.int64)
     np.add.at(matrix, (labels, predictions), 1)
@@ -119,13 +89,14 @@ def build_model(tf):
     layers = tf.keras.layers
     return tf.keras.Sequential([
         layers.Input(shape=INPUT_SHAPE),
-        layers.Conv2D(12, 5, strides=(2, 1), padding="same", activation="relu"),
+        layers.Conv2D(24, 5, strides=(2, 1), padding="same", activation="relu"),
         layers.MaxPooling2D(),
-        layers.Conv2D(20, 3, padding="same", activation="relu"),
+        layers.Conv2D(40, 3, padding="same", activation="relu"),
         layers.MaxPooling2D(),
-        layers.Conv2D(24, 3, padding="same", activation="relu"),
-        layers.GlobalAveragePooling2D(),
-        layers.Dense(12, activation="relu"),
+        layers.Conv2D(64, 3, padding="same", activation="relu"),
+        layers.Conv2D(64, 3, padding="same", activation="relu"),
+        layers.GlobalMaxPooling2D(),
+        layers.Dense(24, activation="relu"),
         layers.Dense(len(LABELS), activation="softmax"),
     ])
 
@@ -183,10 +154,10 @@ def main():
     parser.add_argument("--output", type=Path, default=ARTIFACTS)
     parser.add_argument("--android-assets", type=Path, default=ANDROID_ASSETS)
     parser.add_argument("--local-manifest", type=Path)
-    parser.add_argument("--epochs", type=int, default=35)
+    parser.add_argument("--epochs", type=int, default=40)
     parser.add_argument("--qat-epochs", type=int, default=8)
-    parser.add_argument("--knock-threshold", type=float, default=0.50)
-    parser.add_argument("--footstep-threshold", type=float, default=0.65)
+    parser.add_argument("--knock-threshold", type=float, default=0.85)
+    parser.add_argument("--footstep-threshold", type=float, default=0.75)
     args = parser.parse_args()
     if min(args.epochs, args.qat_epochs) < 1:
         parser.error("Epoch counts must be positive")
@@ -207,15 +178,17 @@ def main():
     public_test = [row for row in recordings if row.split == "test" and not row.local]
     local_test = [row for row in recordings if row.split == "test" and row.local]
     train_windows, train_y = get_windows(train_rows)
-    train_windows, train_y = augment(train_windows, train_y)
+    train_windows, train_y = augment(train_windows, train_y, seed=SEED, copies=8)
     val_windows, val_y = get_windows(validation_rows)
+    mixed_validation, mixed_val_y = augment(val_windows, val_y, seed=SEED + 1, copies=3)
     train_x = np.asarray([log_mel(window) for window in train_windows])
-    val_x = np.asarray([log_mel(window) for window in val_windows])
+    val_x = np.asarray([log_mel(window) for window in mixed_validation])
     train_counts = np.bincount(train_y, minlength=len(LABELS))
     class_weight = {index: len(train_y) / (len(LABELS) * count) for index, count in enumerate(train_counts)}
+    class_weight[1] *= 1.25
     model = build_model(tf)
-    model.compile(optimizer=tf.keras.optimizers.Adam(0.002), loss="sparse_categorical_crossentropy", metrics=["accuracy"])
-    model.fit(train_x, train_y, validation_data=(val_x, val_y), batch_size=32, epochs=args.epochs,
+    model.compile(optimizer=tf.keras.optimizers.Adam(0.001), loss="sparse_categorical_crossentropy", metrics=["accuracy"])
+    model.fit(train_x, train_y, validation_data=(val_x, mixed_val_y), batch_size=32, epochs=args.epochs,
               class_weight=class_weight, verbose=2,
               callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=7, restore_best_weights=True)])
 
@@ -226,7 +199,7 @@ def main():
     float_path, int_path = convert(tf, model, train_x[calibration], args.output)
     qat = tfmot.quantization.keras.quantize_model(model)
     qat.compile(optimizer=tf.keras.optimizers.Adam(0.0002), loss="sparse_categorical_crossentropy")
-    qat.fit(train_x, train_y, validation_data=(val_x, val_y), batch_size=32, epochs=args.qat_epochs,
+    qat.fit(train_x, train_y, validation_data=(val_x, mixed_val_y), batch_size=32, epochs=args.qat_epochs,
             class_weight=class_weight, verbose=2,
             callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=3,
                                                         restore_best_weights=True)])

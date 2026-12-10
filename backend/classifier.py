@@ -37,9 +37,9 @@ class LiteModel:
         return scores
 
 
-def pick_label(scores, confidence):
+def pick_label(scores, thresholds):
     index = int(np.argmax(scores))
-    return index if scores[index] >= confidence else 0
+    return index if index == 0 or scores[index] >= thresholds[LABELS[index]] else 0
 
 
 @dataclass
@@ -55,6 +55,12 @@ class Classifier:
         self.settings = json.loads((artifacts / "model.json").read_text(encoding="utf-8"))
         if tuple(self.settings["labels"]) != LABELS:
             raise ValueError("Model labels differ from the app configuration.")
+        thresholds = self.settings.get("confidence_thresholds")
+        if thresholds is None:
+            thresholds = dict.fromkeys(LABELS[1:], self.settings["confidence"])
+        self.thresholds = {label: float(thresholds[label]) for label in LABELS[1:]}
+        if not all(0 <= value <= 1 for value in self.thresholds.values()):
+            raise ValueError("Confidence thresholds must be between 0 and 1.")
         self.model = LiteModel(artifacts / model_name)
         if self.model.input["dtype"] != np.int8 or self.model.output["dtype"] != np.int8:
             raise ValueError("The app requires the exported INT8 model.")
@@ -83,7 +89,7 @@ class Classifier:
         events = []
         by_label = {}
         for start, scores in self.score_windows(samples):
-            index = pick_label(scores, self.settings["confidence"])
+            index = pick_label(scores, self.thresholds)
             if index == 0:
                 continue
             label = LABELS[index]

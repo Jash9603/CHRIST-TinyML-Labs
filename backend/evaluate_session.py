@@ -44,7 +44,7 @@ def android_events(classifier, samples):
     previous = 0
     last_alert = {}
     for start, scores in classifier.score_windows(samples, live=True):
-        index = pick_label(scores, classifier.settings["confidence"])
+        index = pick_label(scores, classifier.thresholds)
         changed = previous != index
         previous = index
         if index == 0 or not changed or start - last_alert.get(index, -WINDOW_SAMPLES) < WINDOW_SAMPLES:

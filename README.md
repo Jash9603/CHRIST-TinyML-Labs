@@ -53,9 +53,9 @@ To build or edit the Android app from source:
 4. Set the phone near the entrance. Walk, knock on the door, then try a clap or table tap. Try airplane mode to check the offline path.
 5. To create a shareable debug APK, run `.\gradlew.bat assembleDebug` in `android/` on Windows or `bash gradlew assembleDebug` on macOS/Linux. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. If you already have an APK and ADB, use `adb install -r path/to/entrance-monitor-debug.apk`.
 
-Select **INT8 · PTQ** or **INT8 · QAT** before starting live listening. Tap **Compare both models for 12 seconds** to feed the same microphone windows and log-mel features to both models. The report shows each window's end time, decision, knock score, whether the alert rules would emit an event (`*`), and mean interpreter time. The report is kept in memory, and raw audio is not saved.
+Select **INT8 · PTQ** or **INT8 · QAT** before starting live listening. Tap **Compare both models for 12 seconds** to feed the same microphone windows and log-mel features to both models. The report shows each window's end time, decision, knock and footstep scores, whether the alert rules would emit an event (`*`), and mean interpreter time. The report is kept in memory, and raw audio is not saved.
 
-Both full-INT8 models, the shared confidence setting, and the mel filter bank are generated together in `android/app/src/main/assets/`. Build again after retraining. The `.h` contains the PTQ model bytes for the course’s C/C++ step. A microcontroller would also need the same log-mel preprocessing, an inference runtime, and enough memory. [Run Android apps on a device](https://developer.android.com/studio/run/device) · [LiteRT for Android](https://developers.google.com/edge/litert/android) · [C-array export](https://developers.google.com/edge/litert/microcontrollers/build_convert)
+Both full-INT8 models, the per-class confidence settings shared by both models, and the mel filter bank are generated together in `android/app/src/main/assets/`. Build again after retraining. The `.h` contains the PTQ model bytes for the course’s C/C++ step. A microcontroller would also need the same log-mel preprocessing, an inference runtime, and enough memory. [Run Android apps on a device](https://developer.android.com/studio/run/device) · [LiteRT for Android](https://developers.google.com/edge/litert/android) · [C-array export](https://developers.google.com/edge/litert/microcontrollers/build_convert)
 
 ## Retrain and evaluate
 
@@ -68,7 +68,7 @@ python -m backend.train
 
 If you need to recover the recordings, run `python -m backend.download_data`. To fetch the exact dataset revision supplied with the project, use the commit SHA in `data/esc50-source.txt` with `--revision`.
 
-The pipeline resamples to 16 kHz mono, uses two-second windows, creates 32-band log-mel features, and fits a compact CNN. Training uses public folds 1–3 and augmentation drawn from the training split. Fold 4 tunes the sound-level and transient-count rules and the INT8 confidence cutoff. Fold 5 is held out. Full-integer calibration uses training windows. For QAT, the script fine-tunes a copy of the trained CNN with simulated quantization and then exports it as full INT8. Both INT8 exports use the same confidence threshold, selected on the PTQ validation predictions. The report lists macro-F1, knock recall, false knock clips, confusion matrices, and the model sizes.
+The pipeline resamples to 16 kHz mono, uses two-second windows, creates 32-band log-mel features, and fits a compact CNN. Training uses public folds 1–3 and augmentation drawn from the training split. Fold 4 tunes the sound-level and transient-count rules. Fold 5 is held out. Full-integer calibration uses training windows. For QAT, the script fine-tunes a copy of the trained CNN with simulated quantization and then exports it as full INT8. Both models default to **50% for door knocks** and **65% for footsteps**. If the top prediction falls below its class cutoff, the app treats that window as background. The higher footstep cutoff is intended to suppress background false alerts. Training accepts `--knock-threshold` and `--footstep-threshold` to set the cutoffs independently. The report lists macro-F1, knock recall, false knock clips, confusion matrices, and the model sizes.
 
 ### Add recordings from your own entrance
 
@@ -79,7 +79,9 @@ The pipeline resamples to 16 kHz mono, uses two-second windows, creates 32-band 
 
 ### Results for the packaged models
 
-See `artifacts/metrics.json` for the held-out ESC-50 results for the rules baseline, float CNN, PTQ, and QAT. Each of the 64 test clips contributes its strongest two-second window. To measure real monitoring performance, annotate continuous sessions at your entrance. Keep those sessions out of training and validation. The session evaluator approximates Android’s alert logic using the provided audio; running the app also exercises the phone’s microphone.
+See `artifacts/metrics.json` for the held-out ESC-50 results for the rules baseline, float CNN, PTQ, and QAT. Each of the 64 test clips contributes its strongest two-second window. In a separate sliding-window check on 48 held-out background clips, each INT8 model predicted footsteps at least once in 10 clips at the original 50% cutoff and in 3 clips at 65%. Of eight held-out footstep clips judged by their strongest window, PTQ went from six detections to four and QAT stayed at four.
+
+To measure real monitoring performance, annotate continuous sessions at your entrance. Keep those sessions out of training and validation. The session evaluator approximates Android’s alert logic using the provided audio; running the app also exercises the phone’s microphone.
 
 ## Git and Android builds
 

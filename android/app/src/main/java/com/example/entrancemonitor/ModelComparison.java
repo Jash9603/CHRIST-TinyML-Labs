@@ -25,12 +25,12 @@ final class ModelComparison {
     String format() {
         return String.format(Locale.ROOT,
                 "%d of %d windows disagreed\nMean inference · PTQ %.2f ms / QAT %.2f ms\n"
-                        + "Window end · knock score · * event\n%s",
+                        + "Window end · knock / footsteps · * event\n%s",
                 disagreements, count, ptqTime / (count * 1e6), qatTime / (count * 1e6), windows);
     }
 
     private static String describe(SoundModel.Prediction prediction, boolean event) {
-        return String.format(Locale.ROOT, "%s (%d%%)%s", prediction.label(),
-                Math.round(prediction.knockScore() * 100), event ? " *" : "");
+        return String.format(Locale.ROOT, "%s (%d%% / %d%%)%s", prediction.label(),
+                Math.round(prediction.knockScore() * 100), Math.round(prediction.footstepScore() * 100), event ? " *" : "");
     }
 }

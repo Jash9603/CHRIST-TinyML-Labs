@@ -168,6 +168,15 @@ def export_header(model_path, output):
     )
 
 
+def evaluate_clips(rows, baseline, models, thresholds):
+    windows, labels = get_windows(rows)
+    features = [log_mel(window) for window in windows]
+    results = {"rules": metrics(labels, [rules(envelope(window), *baseline) for window in windows])}
+    for name, model in models.items():
+        results[name] = metrics(labels, [pick_label(model.run(feature), thresholds) for feature in features])
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DATA)
@@ -176,9 +185,14 @@ def main():
     parser.add_argument("--local-manifest", type=Path)
     parser.add_argument("--epochs", type=int, default=35)
     parser.add_argument("--qat-epochs", type=int, default=8)
+    parser.add_argument("--knock-threshold", type=float, default=0.50)
+    parser.add_argument("--footstep-threshold", type=float, default=0.65)
     args = parser.parse_args()
     if min(args.epochs, args.qat_epochs) < 1:
         parser.error("Epoch counts must be positive")
+    thresholds = {"door_knock": args.knock_threshold, "footsteps": args.footstep_threshold}
+    if not all(0 <= value <= 1 for value in thresholds.values()):
+        parser.error("Confidence thresholds must be between 0 and 1.")
     os.environ["TF_USE_LEGACY_KERAS"] = "1"
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
     import tensorflow as tf
@@ -223,20 +237,8 @@ def main():
     for quantized in (int_model, qat_model):
         if quantized.input["dtype"] != np.int8 or quantized.output["dtype"] != np.int8:
             raise RuntimeError("Integer export did not produce INT8 input and output.")
-    val_scores = [int_model.run(feature) for feature in val_x]
-    thresholds = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90)
-    confidence = max(thresholds, key=lambda level: metrics(val_y, [pick_label(s, level) for s in val_scores])["macro_f1"])
     baseline = tune(val_windows, val_y, lambda y, pred: metrics(y, pred)["macro_f1"])
-
-    def evaluate(rows):
-        windows, labels = get_windows(rows)
-        features = [log_mel(window) for window in windows]
-        return {
-            "rules": metrics(labels, [rules(envelope(window), *baseline) for window in windows]),
-            "float32": metrics(labels, [pick_label(float_model.run(feature), confidence) for feature in features]),
-            "int8": metrics(labels, [pick_label(int_model.run(feature), confidence) for feature in features]),
-            "qat_int8": metrics(labels, [pick_label(qat_model.run(feature), confidence) for feature in features]),
-        }
+    models = {"float32": float_model, "int8": int_model, "qat_int8": qat_model}
 
     report = {
         "labels": LABELS,
@@ -248,12 +250,12 @@ def main():
         "int8_model_bytes": int_path.stat().st_size,
         "qat_int8_model_bytes": qat_path.stat().st_size,
         "rules_parameters": dict(zip(("loudness", "relative_peak", "knock_limit"), baseline)),
-        "confidence": confidence,
-        "esc50_test": evaluate(public_test),
+        "confidence_thresholds": thresholds,
+        "esc50_test": evaluate_clips(public_test, baseline, models, thresholds),
     }
     if local_test:
-        report["local_test"] = evaluate(local_test)
-    settings = {"labels": LABELS, "confidence": confidence, "sample_rate": SAMPLE_RATE,
+        report["local_test"] = evaluate_clips(local_test, baseline, models, thresholds)
+    settings = {"labels": LABELS, "confidence_thresholds": thresholds, "sample_rate": SAMPLE_RATE,
                 "input_shape": INPUT_SHAPE, "window_samples": WINDOW_SAMPLES}
     settings_json = json.dumps(settings, indent=2) + "\n"
     (args.output / "model.json").write_text(settings_json, encoding="utf-8")

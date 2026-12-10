@@ -22,24 +22,27 @@ final class SoundModel implements AutoCloseable {
         private final String label;
         private final float confidence;
         private final float knockScore;
+        private final float footstepScore;
         private final long inferenceNanos;
 
-        Prediction(String label, float confidence, float knockScore, long inferenceNanos) {
+        Prediction(String label, float confidence, float knockScore, float footstepScore, long inferenceNanos) {
             this.label = label;
             this.confidence = confidence;
             this.knockScore = knockScore;
+            this.footstepScore = footstepScore;
             this.inferenceNanos = inferenceNanos;
         }
 
         String label() { return label; }
         float confidence() { return confidence; }
         float knockScore() { return knockScore; }
+        float footstepScore() { return footstepScore; }
         long inferenceNanos() { return inferenceNanos; }
     }
 
     private static final String[] LABELS = {"background", "door_knock", "footsteps"};
     private final Interpreter interpreter;
-    private final float confidence;
+    private final float[] thresholds = new float[LABELS.length];
     private final Tensor.QuantizationParams inputQuantization;
     private final Tensor.QuantizationParams outputQuantization;
     private final ByteBuffer input = ByteBuffer.allocateDirect(LogMel.FRAMES * LogMel.MELS).order(ByteOrder.nativeOrder());
@@ -57,7 +60,15 @@ final class SoundModel implements AutoCloseable {
                 throw new IOException("Model label order does not match the application.");
             }
         }
-        confidence = (float) config.getDouble("confidence");
+        JSONObject classThresholds = config.optJSONObject("confidence_thresholds");
+        for (int i = 1; i < LABELS.length; i++) {
+            double threshold = classThresholds == null
+                    ? config.getDouble("confidence") : classThresholds.getDouble(LABELS[i]);
+            if (!(threshold >= 0 && threshold <= 1)) {
+                throw new IOException("Confidence thresholds must be between 0 and 1.");
+            }
+            thresholds[i] = (float) threshold;
+        }
         if (config.getInt("sample_rate") != LogMel.RATE || config.getInt("window_samples") != LogMel.WINDOW) {
             throw new IOException("Model audio settings do not match the application.");
         }
@@ -103,7 +114,8 @@ final class SoundModel implements AutoCloseable {
             }
         }
         float probability = score(best);
-        return new Prediction(LABELS[probability >= confidence ? best : 0], probability, score(1), elapsed);
+        return new Prediction(LABELS[probability >= thresholds[best] ? best : 0],
+                probability, score(1), score(2), elapsed);
     }
 
     private float score(int label) {

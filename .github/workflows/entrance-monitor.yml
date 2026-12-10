@@ -18,8 +18,13 @@ jobs:
       - name: Check packaged models
         run: |
           python - <<'PY'
-          from backend.classifier import Classifier
+          from backend.classifier import Classifier, pick_label
           from backend.config import ANDROID_ASSETS, ARTIFACTS, DATA
+
+          thresholds = {"door_knock": 0.50, "footsteps": 0.65}
+          assert pick_label([0.2, 0.6, 0.2], thresholds) == 1
+          assert pick_label([0.2, 0.2, 0.6], thresholds) == 0
+          assert pick_label([0.15, 0.15, 0.7], thresholds) == 2
 
           for name in ("entrance_int8.tflite", "entrance_qat_int8.tflite"):
               assert (ARTIFACTS / name).read_bytes() == (ANDROID_ASSETS / name).read_bytes()

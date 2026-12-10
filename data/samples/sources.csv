@@ -1,0 +1,4 @@
+sample,path,label,category,fold,source_id,source_url,original_filename
+door_knock.wav,audio/5-235644-A-30.flac,door_knock,door_wood_knock,5,235644,https://freesound.org/s/235644/,5-235644-A-30.wav
+footsteps.wav,audio/5-234855-A-25.flac,footsteps,footsteps,5,234855,https://freesound.org/s/234855/,5-234855-A-25.wav
+background.wav,audio/5-209989-A-22.flac,background,clapping,5,209989,https://freesound.org/s/209989/,5-209989-A-22.wav

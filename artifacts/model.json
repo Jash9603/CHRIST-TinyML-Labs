@@ -1,0 +1,15 @@
+{
+  "labels": [
+    "background",
+    "door_knock",
+    "footsteps"
+  ],
+  "confidence": 0.5,
+  "sample_rate": 16000,
+  "input_shape": [
+    99,
+    32,
+    1
+  ],
+  "window_samples": 32000
+}

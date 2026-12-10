@@ -1,0 +1,5 @@
+path,label,split,session
+local/session-a-knock.wav,door_knock,train,front-door-session-a
+local/session-a-steps.wav,footsteps,train,front-door-session-a
+local/session-b-clap.wav,background,validation,back-door-session-b
+local/session-c-knock.wav,door_knock,test,held-out-door-session-c

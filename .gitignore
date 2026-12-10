@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+data/audio/
+data/local/
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/build/

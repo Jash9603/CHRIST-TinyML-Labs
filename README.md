@@ -6,14 +6,14 @@ Entrance Monitor detects **door knocks**, **footsteps**, and **other sounds**. T
 
 | Area | Files |
 | --- | --- |
-| Data | `data/audio/` contains 320 curated 16 kHz mono ESC-50 recordings. `data/manifest.csv` contains labels, splits, and source URLs. `data/samples/` has three short demo recordings. |
+| Data | `data/audio/` holds 320 curated 16 kHz mono ESC-50 recordings after the dataset download. `data/manifest.csv` contains labels, splits, and source URLs. `data/samples/` has three short demo recordings. |
 | Python backend | `backend/audio.py` cleans and resamples audio. `backend/train.py` trains, evaluates, quantizes, and exports the model. `backend/classifier.py` runs inference from the Python app. |
 | Frontends | `app.py` is the mobile-friendly Streamlit app. `android/` contains the native Android project for offline monitoring. |
 | Model | `artifacts/entrance_float.tflite`, `artifacts/entrance_int8.tflite` (PTQ), `artifacts/entrance_qat_int8.tflite` (QAT), `artifacts/entrance_model.h`, and `artifacts/metrics.json`. |
 
 ## Run the browser demo
 
-Extract the project ZIP and open a terminal inside the `entrance-monitor` folder.
+Open a terminal at the root of this Git checkout.
 
 **Windows PowerShell** with Python 3.11 installed
 
@@ -43,7 +43,7 @@ Open `http://localhost:8501`. Pick a sample and select **Analyze sound**. You ca
 
 The packaged APK requires Android 8.0 (API 26) or later and a 64-bit Android system (ARM64 or x86-64). It operates while the app is visible, keeps recent events in memory, and processes microphone samples on the phone.
 
-For the quickest Android install, copy the supplied `entrance-monitor-debug.apk` to your phone and open it from Files. Android may ask you to allow that installation source. If you already use ADB, run `adb install -r entrance-monitor-debug.apk` from the folder containing the APK. Open the app and tap **Start listening**.
+Download the `entrance-monitor-debug` artifact from the GitHub Actions run, extract its APK, and open the APK from Files on your phone. Android may ask you to allow that installation source. If you already use ADB, run `adb install -r app-debug.apk` from the folder containing the APK. Open the app and tap **Start listening**.
 
 To build or edit the Android app from source:
 
